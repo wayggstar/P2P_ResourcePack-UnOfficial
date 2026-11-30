@@ -1,14 +1,17 @@
 # P2P_ResourcePack
 
-Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에서 URL, ZIP 파일, 방장의 활성 리소스팩을 참가자와 공유할 수 있는 비공식 Fabric 애드온입니다.
+Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에서 URL, ZIP 파일, 방장의 활성 리소스팩을 참가자와 공유할 수 있는 비공식 Fabric·NeoForge 애드온입니다.
 
 ## 설치
 
-- Minecraft **26.3**, Java **25 이상**
-- Fabric Loader **0.20.1 이상**, Fabric API **0.166.2+26.3**
-- **Instant P2P 1.7.4 (26.3용)**
-- 방장의 `mods` 폴더에 `P2P_ResourcePack-26.3-0.3.2.jar`를 추가합니다.
-- 참가자는 Instant P2P로 접속하며, 이 애드온은 추가 설치할 필요가 없습니다. 기본 Minecraft 서버 리소스팩 패킷을 사용합니다.
+두 버전 모두 Minecraft **26.3**, Java **25**, 각 로더에 맞는 Architectury API **22.1.7**이 필요합니다.
+
+| 로더 | 방장 프로필에 필요한 모드 | 리소스팩 애드온 |
+| --- | --- | --- |
+| Fabric | Fabric Loader 0.20.1 이상, Fabric API 0.166.2+26.3, Instant P2P 1.7.4 | `P2P-ResourcePack-Fabric-26.3-0.4.0.jar` |
+| NeoForge | NeoForge 26.3.0.103 이상, Instant P2P NeoForge 포트 0.2.2 | `P2P-ResourcePack-NeoForge-26.3-0.4.0.jar` |
+
+방장의 `mods` 폴더에 사용하는 로더의 JAR을 하나만 넣습니다. 참가자는 기존 Instant P2P 연결 구성을 사용합니다. 리소스팩 확인창과 팩 전송은 Minecraft 기본 프로토콜로 처리됩니다.
 
 ## 사용 방법
 
@@ -50,7 +53,7 @@ Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에�
 
 ### P2P Addon 방 목록 연동
 
-P2P Addon은 방장이 제공하는 방 상태 응답을 읽어 리소스팩 공유 상태, Fabric 로더, 추가 모드 감지 결과를 표시할 수 있습니다. 공개방의 공유 팩은 선택 적용으로 표시됩니다.
+P2P Addon은 방장이 제공하는 방 상태 응답을 읽어 리소스팩 공유 상태, Fabric·NeoForge 로더, 추가 모드 감지 결과를 표시할 수 있습니다. 공개방의 공유 팩은 선택 적용으로 표시됩니다. 참가자 쪽에서 방 목록에 이 정보를 보려면 사용 중인 Instant P2P 버전과 호환되는 P2P Addon이 필요합니다.
 
 ## 동작 범위
 
@@ -70,17 +73,18 @@ P2P Addon은 방장이 제공하는 방 상태 응답을 읽어 리소스팩 공
 
 ## 빌드
 
-Java 25를 설치하고, 원본 JAR을 `libs/instant-p2p-1.7.4.jar`에 넣습니다.
+Java 25를 사용합니다. Instant P2P 원본 JAR과 NeoForge 포트 JAR을 프로젝트의 `libs/`에 아래 이름으로 넣습니다.
+
+- Fabric: `libs/instant-p2p-1.7.4.jar`
+- NeoForge: `libs/Instant-P2P-NeoForge-26.3-0.2.2.jar`
 
 ```sh
 ./gradlew build
 ```
 
-빌드한 JAR은 `build/libs/P2P_ResourcePack-26.3-0.3.2.jar`에 생성됩니다.
+Fabric JAR은 `fabric/build/libs/`, NeoForge JAR은 `neoforge/build/libs/`에 생성됩니다. 한 버전만 빌드하려면 `./gradlew :fabric:build` 또는 `./gradlew :neoforge:build`를 실행합니다.
 
-- `./gradlew test`는 기존 설정 호환, 목록 우선순위, 폴더 내용 변경에 따른 ZIP 갱신, 원본 바이트 업로드, SHA-1 캐시 재사용, 병렬 업로드, 전송 순서 유지, 공개방 강제 적용 방지와 참가자 선택 유효성을 검사합니다. 업로드 테스트는 로컬 HTTP 서버를 사용합니다.
-- `./gradlew runClient -PsmokeTest`는 Minecraft 26.3에서 방 설정 진입, 방 제목 유지, 공유 모드 전환, 공개방의 필수 적용 비활성화, 기본 팝업의 언어·팩 우선순위·버튼 동작, 활성 ZIP·폴더 목록, 업로드 버튼과 바닐라 팩 적용 순서를 확인합니다. 검증용 모드는 배포 JAR에 포함되지 않습니다.
-- 0.3.2의 빌드, 자동 테스트 9개, Minecraft 화면·팩 순서 검증이 통과했습니다. 실제 mcpacks.dev 공개 업로드와 두 계정 간 P2P 전송 및 참가자 선택은 미검증입니다.
+`common/`은 팩 검증, 업로드, 공유 설정, 참가자 동의 처리와 Architectury 이벤트 등록을 담습니다. `fabric/`과 `neoforge/`는 각 로더의 진입점 및 Instant P2P 연결 코드를 담습니다. 기존 설정과 업로드 기록은 같은 경로에서 계속 읽습니다.
 
 ## mcpacks.dev 업로드
 

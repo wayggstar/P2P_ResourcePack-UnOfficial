@@ -1,5 +1,12 @@
 # 변경 이력
 
+## 0.4.0
+
+- Added separate Fabric and NeoForge builds for Minecraft 26.3 using Architectury API.
+- Supported Instant P2P 1.7.4 on Fabric and the Instant P2P NeoForge 0.2.2 port.
+- Shared the resource-pack settings, upload, consent, and delivery code between both loaders.
+- Added NeoForge loader and resource-pack policy information to the room status response.
+
 ## 0.3.2
 
 - Updated compatibility to Instant P2P 1.7.4 on Fabric for Minecraft 26.3.

@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "dev.p2p.resourcepack.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ResourcePackResponseMixin",
+    "RoomStatusMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

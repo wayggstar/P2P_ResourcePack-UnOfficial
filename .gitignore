@@ -5,3 +5,5 @@ libs/*.jar
 analysis/
 .DS_Store
 .idea/
+runs/
+logs/

@@ -1,0 +1,17 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+base.archivesName = 'P2P-ResourcePack-NeoForge-26.3'
+neoForge {
+    enable {
+        version = '26.3.0.103'
+        disableRecompilation = true
+    }
+    addModdingDependenciesTo(sourceSets.test)
+    mods { p2p_resourcepack { sourceSet sourceSets.main } }
+}
+dependencies {
+    implementation files(rootProject.file('libs/Instant-P2P-NeoForge-26.3-0.2.2.jar'))
+    implementation 'dev.architectury:architectury-neoforge:22.1.7'
+}

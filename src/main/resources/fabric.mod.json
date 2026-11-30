@@ -18,6 +18,6 @@
     "minecraft": "26.3",
     "java": ">=25",
     "fabric-api": ">=0.166.2",
-    "instant-p2p": "1.7.3"
+    "instant-p2p": "1.7.4"
   }
 }

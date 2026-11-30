@@ -1,5 +1,14 @@
 # 변경 이력
 
+## 0.3.2
+
+- Updated compatibility to Instant P2P 1.7.4 on Fabric for Minecraft 26.3.
+- Verified the Gradle build, nine automated tests, and the resource-pack settings smoke test with Instant P2P 1.7.4.
+
+## 0.3.1
+
+- Added resource-pack policy, Fabric loader, and additional-mod detection to the room's status response for P2P Addon. Public-room packs are reported as optional.
+
 ## 0.3.0
 
 ### Compatibility

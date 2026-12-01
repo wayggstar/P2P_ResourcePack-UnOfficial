@@ -1,17 +1,17 @@
 # P2P_ResourcePack
 
-Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에서 URL, ZIP 파일, 방장의 활성 리소스팩을 참가자와 공유할 수 있는 비공식 Fabric·NeoForge 애드온입니다.
+Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에서 URL, ZIP 파일, 방장의 활성 리소스팩을 참가자와 공유할 수 있는 비공식 Fabric 애드온입니다.
 
 ## 설치
 
-두 버전 모두 Minecraft **26.3**, Java **25**, 각 로더에 맞는 Architectury API **22.1.7**이 필요합니다.
+- Minecraft **26.3**, Java **25**
+- Fabric Loader **0.20.1 이상**, Fabric API **0.166.2+26.3**
+- **Instant P2P 1.7.4**
+- 방장의 `mods` 폴더에서 이전 P2P ResourcePack JAR을 `P2P-ResourcePack-Fabric-26.3-0.4.1.jar`로 교체합니다.
 
-| 로더 | 방장 프로필에 필요한 모드 | 리소스팩 애드온 |
-| --- | --- | --- |
-| Fabric | Fabric Loader 0.20.1 이상, Fabric API 0.166.2+26.3, Instant P2P 1.7.4 | `P2P-ResourcePack-Fabric-26.3-0.4.0.jar` |
-| NeoForge | NeoForge 26.3.0.103 이상, Instant P2P NeoForge 포트 0.2.2 | `P2P-ResourcePack-NeoForge-26.3-0.4.0.jar` |
+0.4.1은 Fabric용입니다. Architectury API 의존성을 제거했으며, NeoForge용 리소스팩 애드온 배포는 일시 중단합니다. 공식 Instant P2P NeoForge판이 나오면 호환성을 확인할 예정입니다.
 
-방장의 `mods` 폴더에 사용하는 로더의 JAR을 하나만 넣습니다. 참가자는 기존 Instant P2P 연결 구성을 사용합니다. 리소스팩 확인창과 팩 전송은 Minecraft 기본 프로토콜로 처리됩니다.
+참가자는 기존 Instant P2P 연결 구성을 사용합니다. 리소스팩 확인창과 팩 전송은 Minecraft 기본 프로토콜로 처리됩니다.
 
 ## 사용 방법
 
@@ -53,7 +53,7 @@ Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에�
 
 ### P2P Addon 방 목록 연동
 
-P2P Addon은 방장이 제공하는 방 상태 응답을 읽어 리소스팩 공유 상태, Fabric·NeoForge 로더, 추가 모드 감지 결과를 표시할 수 있습니다. 공개방의 공유 팩은 선택 적용으로 표시됩니다. 참가자 쪽에서 방 목록에 이 정보를 보려면 사용 중인 Instant P2P 버전과 호환되는 P2P Addon이 필요합니다.
+P2P Addon은 방장이 제공하는 방 상태 응답을 읽어 리소스팩 공유 상태, Fabric 로더, 추가 모드 감지 결과를 표시할 수 있습니다. 공개방의 공유 팩은 선택 적용으로 표시됩니다. 참가자 쪽에서 방 목록에 이 정보를 보려면 사용 중인 Instant P2P 버전과 호환되는 P2P Addon이 필요합니다.
 
 ## 동작 범위
 
@@ -73,18 +73,15 @@ P2P Addon은 방장이 제공하는 방 상태 응답을 읽어 리소스팩 공
 
 ## 빌드
 
-Java 25를 사용합니다. Instant P2P 원본 JAR과 NeoForge 포트 JAR을 프로젝트의 `libs/`에 아래 이름으로 넣습니다.
-
-- Fabric: `libs/instant-p2p-1.7.4.jar`
-- NeoForge: `libs/Instant-P2P-NeoForge-26.3-0.2.2.jar`
+Java 25를 사용합니다. Instant P2P 1.7.4 JAR을 프로젝트의 `libs/instant-p2p-1.7.4.jar`에 넣습니다.
 
 ```sh
 ./gradlew build
 ```
 
-Fabric JAR은 `fabric/build/libs/`, NeoForge JAR은 `neoforge/build/libs/`에 생성됩니다. 한 버전만 빌드하려면 `./gradlew :fabric:build` 또는 `./gradlew :neoforge:build`를 실행합니다.
+배포 JAR은 `build/libs/P2P-ResourcePack-Fabric-26.3-0.4.1.jar`에 생성됩니다. `./gradlew test`로 공통 로직을 검사하고 `./gradlew runClient -PsmokeTest`로 방 설정 화면, 언어별 팩 선택, 적용 순서를 확인할 수 있습니다.
 
-`common/`은 팩 검증, 업로드, 공유 설정, 참가자 동의 처리와 Architectury 이벤트 등록을 담습니다. `fabric/`과 `neoforge/`는 각 로더의 진입점 및 Instant P2P 연결 코드를 담습니다. 기존 설정과 업로드 기록은 같은 경로에서 계속 읽습니다.
+기존 설정과 업로드 기록은 같은 경로에서 계속 읽습니다.
 
 ## mcpacks.dev 업로드
 

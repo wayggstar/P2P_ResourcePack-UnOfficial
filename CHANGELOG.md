@@ -1,5 +1,11 @@
 # 변경 이력
 
+## 0.4.1
+
+- Removed the Architectury API dependency and returned to a standalone Fabric build.
+- Paused NeoForge releases pending compatibility testing with the official Instant P2P NeoForge release.
+- Retained Minecraft 26.3 and Instant P2P 1.7.4 support, the existing pack settings, and upload receipts.
+
 ## 0.4.0
 
 - Added separate Fabric and NeoForge builds for Minecraft 26.3 using Architectury API.

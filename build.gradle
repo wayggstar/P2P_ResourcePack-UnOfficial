@@ -2,21 +2,37 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.17.21'
 }
 
-version = '0.4.1'
+version = '0.5.1'
 group = 'dev.p2p'
-base.archivesName = 'P2P-ResourcePack-Fabric-26.3'
+base.archivesName = 'P2P-ResourcePack-Fabric-26.x'
 
 repositories {
     mavenCentral()
 }
 
+def instantP2PVersion = providers.gradleProperty('instantP2PVersion').orElse('1.7.4.2')
+
+def testedMinecraft = providers.gradleProperty('minecraftVersion').getOrElse('26.3')
+def fabricApiVersions = [
+    '26.1': '0.145.1+26.1',
+    '26.1.1': '0.145.4+26.1.1',
+    '26.1.2': '0.155.2+26.1.2',
+    '26.2': '0.159.0+26.2',
+    '26.3': '0.166.2+26.3',
+]
+
 dependencies {
-    minecraft 'com.mojang:minecraft:26.3'
+    // Always compile distribution classes against the 26.3 SDK unless testing another version.
+    minecraft "com.mojang:minecraft:${testedMinecraft}"
 
     implementation 'net.fabricmc:fabric-loader:0.20.1'
-    implementation 'net.fabricmc.fabric-api:fabric-api:0.166.2+26.3'
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersions[testedMinecraft]}"
+    // Compile the optional file picker backends without bundling any native libraries.
+    compileOnly 'org.lwjgl:lwjgl-sdl:3.4.3'
+    compileOnly 'org.lwjgl:lwjgl-tinyfd:3.4.1'
 
-    implementation files('libs/instant-p2p-1.7.4.jar')
+    // Instant P2P is only needed to launch the dev client.
+    runtimeOnly files(instantP2PVersion.map { file("libs/instant-p2p-${it}.jar") }.map { it.isFile() ? [it] : [] })
 
     testImplementation platform('org.junit:junit-bom:5.13.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -50,6 +66,10 @@ test {
 
 // Opt-in development fixture; never included in the release JAR.
 sourceSets {
+    main {
+        java.srcDir 'src/fabric/java'
+        resources.srcDir 'src/fabric/resources'
+    }
     smoke {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += output + sourceSets.main.runtimeClasspath
@@ -73,6 +93,7 @@ loom {
         runs {
             client {
                 source sourceSets.smoke
+                runDir "run/${testedMinecraft}"
             }
         }
     }

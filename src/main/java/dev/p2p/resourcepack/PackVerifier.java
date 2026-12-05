@@ -31,35 +31,49 @@ public final class PackVerifier {
         long deadline = System.nanoTime() + 60_000_000_000L;
         Path file = Files.createTempFile("p2p-resourcepack-check-", ".zip");
         try {
-            MessageDigest digest;
-            try { digest = MessageDigest.getInstance("SHA-1"); }
-            catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+            MessageDigest digest = sha1Digest();
             long size = download(uri, file, digest, limit, deadline);
-            validateZip(file);
-            return new Result(HexFormat.of().formatHex(digest.digest()), size);
+            return validateArchive(file, digest, size);
         } finally {
             Files.deleteIfExists(file);
         }
     }
 
     public static Result verifyFile(Path file) throws IOException {
-        if (!Files.isRegularFile(file) || Files.size(file) > MAX_BYTES) {
+        return scanFile(file.toRealPath(), null);
+    }
+
+    static Result copyAndVerify(Path source, Path ownedSnapshot) throws IOException {
+        return scanFile(source, ownedSnapshot);
+    }
+
+    private static Result scanFile(Path source, Path snapshot) throws IOException {
+        if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS) || Files.size(source) > MAX_BYTES) {
             throw new IOException("Choose a regular ZIP file no larger than 100 MiB.");
         }
-        MessageDigest digest;
-        try { digest = MessageDigest.getInstance("SHA-1"); }
-        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        MessageDigest digest = sha1Digest();
         long size = 0;
-        try (InputStream input = Files.newInputStream(file)) {
+        try (InputStream input = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS);
+             OutputStream output = snapshot == null ? OutputStream.nullOutputStream() : Files.newOutputStream(snapshot)) {
             byte[] buffer = new byte[32768];
             int count;
             while ((count = input.read(buffer)) != -1) {
-                if (Thread.currentThread().isInterrupted()) throw new IOException("Cancelled.");
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Cancelled.");
                 size += count;
                 if (size > MAX_BYTES) throw new IOException("Resource pack exceeds download limit.");
                 digest.update(buffer, 0, count);
+                output.write(buffer, 0, count);
             }
         }
+        return validateArchive(snapshot == null ? source : snapshot, digest, size);
+    }
+
+    static MessageDigest sha1Digest() {
+        try { return MessageDigest.getInstance("SHA-1"); }
+        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    static Result validateArchive(Path file, MessageDigest digest, long size) throws IOException {
         validateZip(file);
         return new Result(HexFormat.of().formatHex(digest.digest()), size);
     }

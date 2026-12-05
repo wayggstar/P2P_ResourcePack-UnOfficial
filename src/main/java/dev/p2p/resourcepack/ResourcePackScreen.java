@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -37,7 +36,9 @@ public final class ResourcePackScreen extends Screen {
     private String sha1;
     private PackSettings.Offer uploaded;
     private List<ActivePacks.Source> detected = List.of();
-    private List<Long> sizes = List.of();
+    private record PackDetails(long size, byte[] icon) {}
+    private final PackPreview preview = new PackPreview();
+    private List<PackDetails> details = List.of();
     private int page;
     private int rowCount;
     private EditBox urlField;
@@ -48,6 +49,7 @@ public final class ResourcePackScreen extends Screen {
     private Component status = Component.empty();
     private int statusColor = GRAY;
     private Future<?> pending;
+    private Future<?> measurement;
     private int generation;
     private int scanGeneration;
     private boolean checking;
@@ -155,10 +157,10 @@ public final class ResourcePackScreen extends Screen {
             int index = detected.size() - 1 - (page * rowCount + row);
             var source = detected.get(index);
             String name = source.name();
-            String display = font.plainSubstrByWidth(name, panelWidth - 106);
-            if (!display.equals(name)) display = font.plainSubstrByWidth(name, panelWidth - 114) + "…";
+            String display = font.plainSubstrByWidth(name, panelWidth - 128);
+            if (!display.equals(name)) display = font.plainSubstrByWidth(name, panelWidth - 136) + "…";
             var label = Component.literal(display);
-            var box = addRenderableWidget(Checkbox.builder(label, font).pos(x, 130 + row * 20)
+            var box = addRenderableWidget(Checkbox.builder(label, font).pos(x + 22, 130 + row * 20)
                     .selected(selectedIds.contains(source.id())).onValueChange((widget, selected) -> {
                         if (selected) selectedIds.add(source.id());
                         else selectedIds.remove(source.id());
@@ -170,20 +172,32 @@ public final class ResourcePackScreen extends Screen {
     }
 
     private void measure(List<ActivePacks.Source> sources) {
+        if (measurement != null) measurement.cancel(true);
         detected = sources;
-        sizes = List.of();
+        details = List.of();
+        preview.clear(minecraft);
         int request = ++scanGeneration;
         measuring = !sources.isEmpty();
         if (!measuring) return;
-        CompletableFuture.runAsync(() -> {
-            var measured = new ArrayList<Long>();
+        measurement = ActivePacks.WORKER.submit(() -> {
+            var measured = new ArrayList<PackDetails>();
+            int iconBudget = 4 * 1024 * 1024;
             for (var source : sources) {
-                try { measured.add(ActivePacks.capture(source).size()); }
-                catch (Exception e) { measured.add(-1L); }
+                if (Thread.currentThread().isInterrupted()) return;
+                long size;
+                try { size = ActivePacks.capture(source).size(); }
+                catch (Exception e) { size = -1L; }
+                byte[] icon = iconBudget > 0 ? PackPreview.read(source.path()) : null;
+                if (icon != null) {
+                    iconBudget -= icon.length;
+                    if (iconBudget < 0) icon = null;
+                }
+                measured.add(new PackDetails(size, icon));
             }
             minecraft.execute(() -> {
                 if (scanGeneration != request) return;
-                sizes = measured;
+                measurement = null;
+                details = List.copyOf(measured);
                 measuring = false;
                 refresh();
             });
@@ -324,11 +338,16 @@ public final class ResourcePackScreen extends Screen {
     @Override public void removed() {
         generation++;
         scanGeneration++;
+        if (measurement != null) {
+            measurement.cancel(true);
+            measurement = null;
+        }
         if (pending != null) pending.cancel(true);
         checking = false;
         applying = false;
         if (measuring) detected = List.of();
         measuring = false;
+        preview.clear(minecraft);
         super.removed();
     }
 
@@ -343,18 +362,20 @@ public final class ResourcePackScreen extends Screen {
             if (detected.isEmpty()) graphics.text(font, text("active_empty"), x, 132, GRAY);
             for (int row = 0; row < rowCount && page * rowCount + row < detected.size(); row++) {
                 int index = detected.size() - 1 - (page * rowCount + row);
-                long size = index < sizes.size() ? sizes.get(index) : -1;
+                var entry = index < details.size() ? details.get(index) : null;
+                if (entry != null) preview.draw(minecraft, graphics, entry.icon(), x + 1, 130 + row * 20, 16);
+                long size = entry == null ? -1 : entry.size();
                 String value = size < 0 ? "—" : formatSize(size) + " MiB";
                 graphics.text(font, value, x + panelWidth - font.width(value) - 4, 135 + row * 20, GRAY);
             }
             Component message = status.getString().isEmpty() ? text("active_notice") : status;
-            graphics.textWithWordWrap(font, message, x, height - 74, panelWidth, statusColor);
+            PackScreenText.wrap(graphics, font, message, x, height - 74, panelWidth, statusColor);
         } else {
             Component message = status;
             if (mode == PackSettings.Mode.ZIP && status.getString().isEmpty()) {
                 message = text(uploaded == null ? "zip_setup" : "zip_saved");
             }
-            graphics.textWithWordWrap(font, message, x, 144, panelWidth, statusColor);
+            PackScreenText.wrap(graphics, font, message, x, 144, panelWidth, statusColor);
         }
     }
 }

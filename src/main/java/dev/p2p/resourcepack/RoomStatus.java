@@ -2,10 +2,6 @@ package dev.p2p.resourcepack;
 
 import java.util.Set;
 
-import kfc.udp.g8.client.KfcudpClient;
-import kfc.udp.g8.client.quic.QuicBridge;
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.metadata.ModEnvironment;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -19,19 +15,18 @@ public final class RoomStatus {
     private RoomStatus() {}
 
     public static ServerStatus publish(IntegratedServer server, ServerStatus status) {
-        if (status == null || !server.isPublished() || !QuicBridge.isHostActive()) return status;
+        if (status == null || !server.isPublished() || !ResourcePackPlatform.hostActive()) return status;
         Component description = status.description();
         if (description.getContents() instanceof TranslatableContents contents
                 && contents.getKey().startsWith(PREFIX)) return status;
 
         PackSettings settings = P2PResourcePack.SETTINGS.get();
-        String mode = marker(!settings.offers().isEmpty(), settings.required(), KfcudpClient.isActivePublicRoom());
-        String mods = FabricLoader.getInstance().getAllMods().stream().map(mod -> mod.getMetadata())
-                .anyMatch(metadata -> countsAsAdditionalMod(metadata.getId(), metadata.getEnvironment() == ModEnvironment.CLIENT))
-                ? "modded" : "none_detected";
-        Component loader = Component.translatableWithFallback("p2p_addon.loader.fabric", "%s", description);
+        String mode = marker(!settings.offers().isEmpty(), settings.required(), ResourcePackPlatform.publicRoom());
+        String mods = ResourcePackPlatform.hasAdditionalMods() ? "modded" : "none_detected";
+        Component loader = Component.translatableWithFallback("p2p_addon.loader." + ResourcePackPlatform.LOADER,
+                "%s", description);
         Component annotated = Component.translatableWithFallback(PREFIX + mods + "." + mode, "%s", loader);
-        return new ServerStatus(annotated, status.players(), status.version(), status.favicon(), status.enforcesSecureChat());
+        return ResourcePackPlatform.withDescription(status, annotated);
     }
 
     static boolean countsAsAdditionalMod(String id, boolean clientOnly) {

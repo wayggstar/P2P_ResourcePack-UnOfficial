@@ -3,9 +3,7 @@
   "package": "dev.p2p.resourcepack.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "CustomRoomScreenMixin",
     "ResourcePackResponseMixin",
-    "RoomVisibilityMixin",
     "RoomStatusMixin"
   ],
   "injectors": {

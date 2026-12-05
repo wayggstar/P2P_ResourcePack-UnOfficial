@@ -2,15 +2,19 @@ package dev.p2p.resourcepack;
 
 import java.io.FilterOutputStream;
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.LocalDateTime;
+import java.security.DigestOutputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,7 +27,6 @@ import java.util.concurrent.Future;
 import java.util.function.IntConsumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.repository.PackSource;
 
@@ -76,13 +79,20 @@ final class ActivePacks {
         if (!attributes.isDirectory()) throw new IOException("Unsupported resource pack source.");
 
         List<FileStamp> files = new ArrayList<>();
-        try (var paths = Files.walk(root)) {
-            for (Path path : paths.sorted().toList()) {
-                var entry = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                if (entry.isRegularFile()) files.add(stamp(path, entry));
-                else if (!entry.isDirectory()) throw new IOException("Resource pack contains a symlink or special file.");
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+            @Override public FileVisitResult preVisitDirectory(Path folder, BasicFileAttributes attributes) throws IOException {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Cancelled.");
+                return FileVisitResult.CONTINUE;
             }
-        }
+
+            @Override public FileVisitResult visitFile(Path path, BasicFileAttributes attributes) throws IOException {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Cancelled.");
+                if (!attributes.isRegularFile()) throw new IOException("Resource pack contains a symlink or special file.");
+                files.add(stamp(path, attributes));
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        files.sort(Comparator.comparing(FileStamp::path));
         return new Snapshot(source, true, List.copyOf(files));
     }
 
@@ -107,7 +117,7 @@ final class ActivePacks {
 
     static List<PackSettings.Offer> publish(List<Snapshot> snapshots, Map<Snapshot, PackSettings.Offer> reusable,
                                             IntConsumer progress) throws IOException, InterruptedException {
-        Path receipts = FabricLoader.getInstance().getConfigDir().resolve("p2p_resourcepack_uploads");
+        Path receipts = ResourcePackPlatform.configDir().resolve("p2p_resourcepack_uploads");
         return publish(snapshots, reusable, progress, new McPacksUploader(), receipts);
     }
 
@@ -153,19 +163,20 @@ final class ActivePacks {
 
     private static PackSettings.Offer publishOne(Snapshot snapshot, McPacksUploader uploader, Path receipts)
             throws IOException, InterruptedException {
-        Path zip = snapshot.folder() ? Files.createTempFile("p2p-folder-pack-", ".zip") : snapshot.source().path();
+        Path zip = Files.createTempFile("p2p-active-pack-", ".zip");
         try {
-            if (snapshot.folder()) writeZip(snapshot, zip);
-            var checked = PackVerifier.verifyFile(zip);
+            var checked = snapshot.folder() ? writeZip(snapshot, zip)
+                    : PackVerifier.copyAndVerify(snapshot.source().path(), zip);
             if (!snapshot.equals(capture(snapshot.source()))) throw new IOException("Resource pack changed during preparation.");
-            var result = uploader.uploadCached(zip, checked, receipts);
+            var result = uploader.uploadPrepared(zip, checked, receipts);
             return new PackSettings.Offer(result.url(), result.sha1(), snapshot.source().name());
         } finally {
-            if (snapshot.folder()) Files.deleteIfExists(zip);
+            Files.deleteIfExists(zip);
         }
     }
 
-    static void writeZip(Snapshot snapshot, Path output) throws IOException {
+    static PackVerifier.Result writeZip(Snapshot snapshot, Path output) throws IOException {
+        var digest = PackVerifier.sha1Digest();
         try (var file = Files.newOutputStream(output);
              var limited = new FilterOutputStream(file) {
                  private long size;
@@ -185,7 +196,7 @@ final class ActivePacks {
                      out.write(bytes, offset, count);
                  }
              };
-             var zip = new ZipOutputStream(limited)) {
+             var zip = new ZipOutputStream(new DigestOutputStream(limited, digest))) {
             byte[] buffer = new byte[32_768];
             for (FileStamp fileStamp : snapshot.files()) {
                 Path path = fileStamp.path();
@@ -204,6 +215,7 @@ final class ActivePacks {
                 zip.closeEntry();
             }
         }
+        return PackVerifier.validateArchive(output, digest, Files.size(output));
     }
 
     static void remember(PackSettings settings, List<Snapshot> snapshots) {

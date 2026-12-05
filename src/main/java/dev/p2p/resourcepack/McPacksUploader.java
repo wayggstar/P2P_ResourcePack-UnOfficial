@@ -20,6 +20,8 @@ public final class McPacksUploader {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private record UploadKey(URI endpoint, Path receipts, String sha1) {}
     private static final Map<UploadKey, CompletableFuture<Result>> IN_FLIGHT = new ConcurrentHashMap<>();
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
+            .followRedirects(HttpClient.Redirect.NEVER).build();
     private final URI endpoint;
     public record Result(String url, String sha1, long bytes, Path receipt) {}
 
@@ -27,6 +29,19 @@ public final class McPacksUploader {
     McPacksUploader(URI endpoint) { this.endpoint = endpoint; }
 
     public Result uploadCached(Path source, PackVerifier.Result verified, Path receipts)
+            throws IOException, InterruptedException {
+        Path snapshot = Files.createTempFile("p2p-pack-upload-", ".zip");
+        try {
+            var checked = PackVerifier.copyAndVerify(source.toRealPath(), snapshot);
+            if (!checked.equals(verified)) throw new IOException("Selected ZIP changed. Select it again.");
+            return uploadPrepared(snapshot, checked, receipts);
+        } finally {
+            Files.deleteIfExists(snapshot);
+        }
+    }
+
+    // The caller owns a private, validated snapshot for the entire upload.
+    Result uploadPrepared(Path snapshot, PackVerifier.Result verified, Path receipts)
             throws IOException, InterruptedException {
         var key = new UploadKey(endpoint, receipts.toAbsolutePath().normalize(), verified.sha1());
         var pending = new CompletableFuture<Result>();
@@ -41,7 +56,7 @@ public final class McPacksUploader {
         }
 
         try {
-            var result = uploadOrReuse(source, verified, key.receipts());
+            var result = uploadOrReuse(snapshot, verified, key.receipts());
             pending.complete(result);
             return result;
         } catch (IOException | InterruptedException | RuntimeException | Error e) {
@@ -64,7 +79,7 @@ public final class McPacksUploader {
                 if (e.status != 404 && e.status != 410) throw e;
             }
         }
-        return upload(source, verified.sha1(), receipts);
+        return post(source, verified, receipts);
     }
 
     private Result findVerifiedReceipt(String hash, Path receipts) throws IOException {
@@ -104,83 +119,74 @@ public final class McPacksUploader {
         }
         Path snapshot = Files.createTempFile("p2p-pack-upload-", ".zip");
         try {
-            // Upload exactly the bytes that were validated, even if the original is edited later.
-            try (InputStream in = Files.newInputStream(source); OutputStream out = Files.newOutputStream(snapshot)) {
-                byte[] buffer = new byte[32768];
-                long total = 0;
-                int count;
-                while ((count = in.read(buffer)) != -1) {
-                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-                    if ((total += count) > PackVerifier.MAX_BYTES) throw new IOException("Pack exceeds 100 MiB.");
-                    out.write(buffer, 0, count);
-                }
-            }
-            var verified = PackVerifier.verifyFile(snapshot);
+            var verified = PackVerifier.copyAndVerify(source.toRealPath(), snapshot);
             if (!verified.sha1().equals(expectedSha1)) throw new IOException("File changed. Select it again.");
-            byte[] random = new byte[24];
-            new SecureRandom().nextBytes(random);
-            String password = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-            String boundary = "P2PResourcePack" + UUID.randomUUID().toString().replace("-", "");
-            String prefix = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"management_password\"\r\n\r\n"
-                    + password + "\r\n--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"resource-pack.zip\"\r\n"
-                    + "Content-Type: application/zip\r\n\r\n";
-            var body = HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(prefix),
-                    HttpRequest.BodyPublishers.ofFile(snapshot), HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n"));
-
-            // Save management credentials before sending; never put them in logs or the game config.
-            Files.createDirectories(receipts);
-            Path receipt = Files.createTempFile(receipts, "upload-", ".json");
-            if (Files.getFileStore(receipt).supportsFileAttributeView("posix")) {
-                Files.setPosixFilePermissions(receipt, PosixFilePermissions.fromString("rw-------"));
-            }
-            JsonObject record = new JsonObject();
-            record.addProperty("service", endpoint.getHost());
-            record.addProperty("sha1", verified.sha1());
-            record.addProperty("management_password", password);
-            record.addProperty("status", "pending");
-            Files.writeString(receipt, JSON.toJson(record));
-
-            HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofMinutes(3))
-                    .header("Accept", "application/json")
-                    .header("User-Agent", "P2P_ResourcePack/0.3.0")
-                    .header("Content-Type", "multipart/form-data; boundary=" + boundary).POST(body).build();
-            try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
-                    .followRedirects(HttpClient.Redirect.NEVER).build()) {
-                var response = client.send(request, HttpResponse.BodyHandlers.limiting(
-                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), 65536));
-                record.addProperty("http_status", response.statusCode());
-                record.addProperty("status", "response_received");
-                if (response.statusCode() != 200 && response.statusCode() != 201) {
-                    record.addProperty("status", "failed");
-                    Files.writeString(receipt, JSON.toJson(record));
-                    throw new IOException("Upload returned HTTP " + response.statusCode() + ".");
-                }
-                JsonObject data;
-                try {
-                    JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
-                    if (!root.has("success") || !root.get("success").getAsBoolean()) throw new IllegalArgumentException();
-                    data = root.getAsJsonObject("data");
-                    // Preserve the receipt even if later integrity/download checks fail.
-                    record.add("data", data);
-                    Files.writeString(receipt, JSON.toJson(record));
-                    String url = data.get("download_url").getAsString();
-                    URI download = PackSettings.checkUrl(url);
-                    if (!isServiceDownload(download)) {
-                        throw new IllegalArgumentException("Unexpected download destination.");
-                    }
-                    String hash = data.get("sha1").getAsString();
-                    if (!verified.sha1().equalsIgnoreCase(hash)) throw new IllegalArgumentException("Uploaded hash mismatch.");
-                    var downloaded = PackVerifier.verify(url);
-                    if (!downloaded.sha1().equals(verified.sha1())) throw new IOException("Downloaded hash mismatch.");
-                    record.addProperty("status", "verified");
-                    Files.writeString(receipt, JSON.toJson(record));
-                    return new Result(url, verified.sha1(), verified.bytes(), receipt);
-                } catch (RuntimeException e) {
-                    throw new IOException("Invalid upload response. See local upload receipt.", e);
-                }
-            }
+            return post(snapshot, verified, receipts);
         } finally {
             Files.deleteIfExists(snapshot);
+        }
+    }
+
+    private Result post(Path snapshot, PackVerifier.Result verified, Path receipts)
+            throws IOException, InterruptedException {
+        byte[] random = new byte[24];
+        new SecureRandom().nextBytes(random);
+        String password = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        String boundary = "P2PResourcePack" + UUID.randomUUID().toString().replace("-", "");
+        String prefix = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"management_password\"\r\n\r\n"
+                + password + "\r\n--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"resource-pack.zip\"\r\n"
+                + "Content-Type: application/zip\r\n\r\n";
+        var body = HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(prefix),
+                HttpRequest.BodyPublishers.ofFile(snapshot), HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n"));
+
+        // Save management credentials before sending; never put them in logs or the game config.
+        Files.createDirectories(receipts);
+        Path receipt = Files.createTempFile(receipts, "upload-", ".json");
+        if (Files.getFileStore(receipt).supportsFileAttributeView("posix")) {
+            Files.setPosixFilePermissions(receipt, PosixFilePermissions.fromString("rw-------"));
+        }
+        JsonObject record = new JsonObject();
+        record.addProperty("service", endpoint.getHost());
+        record.addProperty("sha1", verified.sha1());
+        record.addProperty("management_password", password);
+        record.addProperty("status", "pending");
+        Files.writeString(receipt, JSON.toJson(record));
+
+        HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofMinutes(3))
+                .header("Accept", "application/json")
+                .header("User-Agent", "P2P_ResourcePack/0.3.0")
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary).POST(body).build();
+        var response = HTTP.send(request, HttpResponse.BodyHandlers.limiting(
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), 65536));
+        record.addProperty("http_status", response.statusCode());
+        record.addProperty("status", "response_received");
+        if (response.statusCode() != 200 && response.statusCode() != 201) {
+            record.addProperty("status", "failed");
+            Files.writeString(receipt, JSON.toJson(record));
+            throw new IOException("Upload returned HTTP " + response.statusCode() + ".");
+        }
+        JsonObject data;
+        try {
+            JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+            if (!root.has("success") || !root.get("success").getAsBoolean()) throw new IllegalArgumentException();
+            data = root.getAsJsonObject("data");
+            // Preserve the receipt even if later integrity/download checks fail.
+            record.add("data", data);
+            Files.writeString(receipt, JSON.toJson(record));
+            String url = data.get("download_url").getAsString();
+            URI download = PackSettings.checkUrl(url);
+            if (!isServiceDownload(download)) {
+                throw new IllegalArgumentException("Unexpected download destination.");
+            }
+            String hash = data.get("sha1").getAsString();
+            if (!verified.sha1().equalsIgnoreCase(hash)) throw new IllegalArgumentException("Uploaded hash mismatch.");
+            var downloaded = PackVerifier.verify(url);
+            if (!downloaded.sha1().equals(verified.sha1())) throw new IOException("Downloaded hash mismatch.");
+            record.addProperty("status", "verified");
+            Files.writeString(receipt, JSON.toJson(record));
+            return new Result(url, verified.sha1(), verified.bytes(), receipt);
+        } catch (RuntimeException e) {
+            throw new IOException("Invalid upload response. See local upload receipt.", e);
         }
     }
 }

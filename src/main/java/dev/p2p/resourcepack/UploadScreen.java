@@ -4,7 +4,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.*;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -17,6 +16,8 @@ public final class UploadScreen extends Screen {
         return thread;
     });
     private final ResourcePackScreen parent;
+    private final PackPreview preview = new PackPreview();
+    private byte[] icon;
     private Path file;
     private PackVerifier.Result verified;
     private Component status = text("upload_hint");
@@ -58,6 +59,8 @@ public final class UploadScreen extends Screen {
 
     private void select(Path path) {
         if (busy) return;
+        preview.clear(minecraft);
+        icon = null;
         file = path;
         verified = null;
         if (!path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".zip")) {
@@ -72,10 +75,12 @@ public final class UploadScreen extends Screen {
         WORKER.submit(() -> {
             try {
                 var result = PackVerifier.verifyFile(path);
+                byte[] image = PackPreview.read(path);
                 minecraft.execute(() -> {
                     if (request != generation) return;
                     busy = false;
                     verified = result;
+                    icon = image;
                     status = Component.translatable("p2p_resourcepack.local_ready", String.format(Locale.ROOT, "%.1f", result.bytes() / 1048576.0));
                     refresh();
                 });
@@ -102,11 +107,8 @@ public final class UploadScreen extends Screen {
         P2PResourcePack.LOG.info("Public resource pack upload to mcpacks.dev started: sha1={}", hash);
         WORKER.submit(() -> {
             try {
-                if (!PackVerifier.verifyFile(selected).equals(checked)) {
-                    throw new java.io.IOException("Selected ZIP changed.");
-                }
                 var result = new McPacksUploader().uploadCached(selected, checked,
-                        FabricLoader.getInstance().getConfigDir().resolve("p2p_resourcepack_uploads"));
+                        ResourcePackPlatform.configDir().resolve("p2p_resourcepack_uploads"));
                 P2PResourcePack.LOG.info("mcpacks.dev upload verified: sha1={}, bytes={}; management receipt saved locally", result.sha1(), result.bytes());
                 minecraft.execute(() -> {
                     if (request != generation) return;
@@ -128,14 +130,21 @@ public final class UploadScreen extends Screen {
 
     @Override public boolean shouldCloseOnEsc() { return !uploading; }
     @Override public void onClose() { if (!uploading) minecraft.setScreenAndShow(parent); }
-    @Override public void removed() { generation++; super.removed(); }
+    @Override public void removed() {
+        generation++;
+        preview.clear(minecraft);
+        super.removed();
+    }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
         int x = width / 2 - 150;
         graphics.centeredText(font, title, width / 2, 15, 0xFFFFFFFF);
-        if (file != null) graphics.text(font, font.plainSubstrByWidth(file.getFileName().toString(), 300), x, 73, 0xFFFFFFFF);
-        graphics.textWithWordWrap(font, status, x, 91, 300, 0xFFDDDDDD);
-        graphics.textWithWordWrap(font, text("upload_notice"), x, 128, 300, 0xFFFFCC77);
+        int textX = icon == null ? x : x + 40;
+        int textWidth = 300 - (textX - x);
+        preview.draw(minecraft, graphics, icon, x, 72, 32);
+        if (file != null) graphics.text(font, font.plainSubstrByWidth(file.getFileName().toString(), textWidth), textX, 73, 0xFFFFFFFF);
+        PackScreenText.wrap(graphics, font, status, textX, 91, textWidth, 0xFFDDDDDD);
+        PackScreenText.wrap(graphics, font, text("upload_notice"), x, 128, 300, 0xFFFFCC77);
     }
 }

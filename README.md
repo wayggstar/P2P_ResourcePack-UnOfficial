@@ -4,12 +4,12 @@ Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에�
 
 ## 설치
 
-- Minecraft **26.3**, Java **25**
-- Fabric Loader **0.20.1 이상**, Fabric API **0.166.2+26.3**
-- **Instant P2P 1.7.4**
-- 방장의 `mods` 폴더에서 이전 P2P ResourcePack JAR을 `P2P-ResourcePack-Fabric-26.3-0.4.1.jar`로 교체합니다.
+- Minecraft **26.1, 26.1.1, 26.1.2, 26.2, 26.3**, Java **25**
+- Fabric Loader **0.20.1 이상**, 각 Minecraft 버전에 맞는 **Fabric API**
+- Instant P2P **1.7 계열**. `1.7.3`, `1.7.4.2`, `1.7.5`처럼 앞 두 자리가 1.7인 버전을 허용합니다. 리소스팩 공유는 방 연동 호환성 검사에 통과한 경우 활성화됩니다.
+- 방장의 `mods` 폴더에서 이전 P2P ResourcePack JAR을 `P2P-ResourcePack-Fabric-26.x-0.5.1.jar`로 교체합니다. 위 Minecraft 버전에서 같은 JAR을 사용합니다.
 
-0.4.1은 Fabric용입니다. Architectury API 의존성을 제거했으며, NeoForge용 리소스팩 애드온 배포는 일시 중단합니다. 공식 Instant P2P NeoForge판이 나오면 호환성을 확인할 예정입니다.
+0.5.1은 Fabric용입니다. Architectury API 의존성을 제거했으며, NeoForge용 리소스팩 애드온 배포는 일시 중단합니다. 공식 Instant P2P NeoForge판이 나오면 호환성을 확인할 예정입니다. Instant P2P의 내부 연결부가 바뀐 버전에서는 리소스팩 공유만 비활성화하고 게임 로그에 이유를 남깁니다.
 
 참가자는 기존 Instant P2P 연결 구성을 사용합니다. 리소스팩 확인창과 팩 전송은 Minecraft 기본 프로토콜로 처리됩니다.
 
@@ -24,6 +24,8 @@ Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에�
 | URL 직접 입력 | HTTP(S) ZIP 다운로드 주소를 입력하고 **ZIP 확인**을 누릅니다. 같은 주소의 ZIP이 바뀌었다면 다시 확인합니다. |
 | ZIP 파일 직접 업로드 | ZIP을 선택하거나 업로드 화면에 끌어놓습니다. 검증이 끝나면 **mcpacks.dev에 공개 업로드**를 누릅니다. |
 | 방장의 활성 리소스팩 공유 | 감지된 목록에서 공유할 팩을 체크합니다. **목록 새로고침**으로 현재 활성 팩과 크기를 다시 확인할 수 있습니다. |
+
+활성 팩 목록과 ZIP 업로드 화면에서 팩 이름, 크기, 팩에 포함된 `pack.png` 미리보기를 확인할 수 있습니다. 이미지가 없는 팩도 선택할 수 있습니다.
 
 3. 비공개방에서는 **리소스팩 필수 적용**을 켤 수 있습니다. 필수 팩을 거절하거나 적용에 실패한 참가자는 접속이 해제됩니다. 공개방은 참가자 선택 적용만 지원합니다.
 4. **적용**을 누르면 열린 방과 앞으로 열 방에 설정이 반영됩니다. **취소** 또는 ESC로 미저장 설정을 버릴 수 있습니다.
@@ -73,13 +75,15 @@ P2P Addon은 방장이 제공하는 방 상태 응답을 읽어 리소스팩 공
 
 ## 빌드
 
-Java 25를 사용합니다. Instant P2P 1.7.4 JAR을 프로젝트의 `libs/instant-p2p-1.7.4.jar`에 넣습니다.
+Java 25를 사용합니다. Instant P2P JAR은 개발 클라이언트 실행에 필요합니다. 테스트할 JAR을 `libs/`에 둡니다. 기본값은 Instant P2P 1.7.4.2와 Minecraft 26.3입니다.
 
 ```sh
 ./gradlew build
 ```
 
-배포 JAR은 `build/libs/P2P-ResourcePack-Fabric-26.3-0.4.1.jar`에 생성됩니다. `./gradlew test`로 공통 로직을 검사하고 `./gradlew runClient -PsmokeTest`로 방 설정 화면, 언어별 팩 선택, 적용 순서를 확인할 수 있습니다.
+배포 JAR은 `build/libs/P2P-ResourcePack-Fabric-26.x-0.5.1.jar`에 생성됩니다. `./gradlew test`로 공통 로직을 검사하고 `./gradlew runClient -PsmokeTest`로 방 설정 화면, 언어별 팩 선택, ZIP 미리보기, 적용 순서를 확인할 수 있습니다. `-PminecraftVersion=26.2`처럼 Minecraft 개발 실행 버전을 지정할 수 있습니다.
+
+`src/main`에는 팩 준비·검증·전송과 공통 화면을 둡니다. `src/fabric`에는 Fabric 진입점, Instant P2P 연결 코드, 로더별 Mixin 및 모드 메타데이터를 둡니다. Gradle은 두 소스 디렉터리를 함께 컴파일해 Fabric JAR 하나를 생성합니다.
 
 기존 설정과 업로드 기록은 같은 경로에서 계속 읽습니다.
 
@@ -88,12 +92,12 @@ Java 25를 사용합니다. Instant P2P 1.7.4 JAR을 프로젝트의 `libs/insta
 - 공개 업로드는 **mcpacks.dev (Obsidian Servers)**를 사용합니다.
 - [공식 API 문서](https://mcpacks.dev/docs/api)에 따라 multipart `file` 필드와 선택적 `management_password`를 사용합니다. API 키는 필요 없습니다.
 - 직접 업로드는 **공개 업로드** 버튼을 눌렀을 때 시작합니다. 활성 팩은 **적용**을 눌렀을 때 필요한 파일을 업로드합니다.
-- 검증한 파일의 임시 사본을 업로드하며, 이후 반환된 URL에서 다시 받은 파일의 해시까지 확인합니다. 선택 이후 원본이 바뀌면 다시 선택해야 합니다.
+- ZIP을 임시 사본에 복사하거나 폴더를 ZIP으로 압축하는 동안 SHA-1을 계산합니다. 검증한 사본을 업로드하고, 반환된 URL에서 받은 파일의 해시도 확인합니다. 선택 이후 원본이 바뀌면 다시 선택해야 합니다.
 - 직접 업로드 성공 후 **적용**을 누르면 방 설정이 바뀝니다. 취소나 공유 해제 후에도 이미 업로드한 파일은 서비스에 남습니다.
 - 파일은 외부 서비스의 공개 다운로드 주소에 올라가며 보관/만료 정책은 해당 서비스에 따릅니다. 영구 보관을 보장하지 않습니다.
 - 관리 비밀번호와 서비스 응답(`manage_url` 포함)은 `config/p2p_resourcepack_uploads/upload-*.json`에 저장합니다. 관리/삭제가 필요하면 이 파일의 정보를 사용하세요. 이 파일은 다른 사람에게 공유하지 마세요. POSIX 시스템에서는 소유자만 읽고 쓸 수 있도록 저장합니다.
 - 게임 재시작 후에도 SHA-1이 같은 파일은 업로드 기록의 다운로드 주소를 다시 검증해 재사용합니다. 주소가 삭제·만료되어 HTTP 404 또는 410이 반환되거나 내려받은 파일의 해시가 다르면 다시 업로드합니다.
-- 파일 선택 창은 Minecraft 26.3에 포함된 SDL을 사용합니다. 선택 창이 지원되지 않는 환경에서는 ZIP 끌어놓기를 사용할 수 있습니다.
+- 파일 선택 창은 Minecraft에 포함된 SDL 또는 TinyFileDialogs를 사용합니다. ZIP을 화면에 끌어놓을 수도 있습니다.
 
 ## 리소스팩 보안
 

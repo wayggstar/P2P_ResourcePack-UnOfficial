@@ -1,5 +1,23 @@
 # 변경 이력
 
+## 0.5.1
+
+- Use one Fabric JAR on Minecraft 26.1, 26.1.1, 26.1.2, 26.2, and 26.3.
+- Accept Instant P2P 1.7.x. Check the room hooks for the active Minecraft version before enabling sharing.
+- Show thumbnails from `pack.png` in the active pack list and after selecting a local ZIP.
+
+## 0.5.0
+
+- Support compatible Instant P2P versions on Minecraft 26.3 without pinning the Instant P2P version number.
+- Verify the room screen, room visibility, admission, and host hooks before installing the Instant P2P integration. Sharing stays disabled when the hooks are unavailable.
+- Build the Fabric add-on without compiling against an Instant P2P JAR.
+
+## 0.4.2
+
+- Compute SHA-1 while copying selected ZIPs or compressing folder packs, then upload the validated snapshot directly.
+- Reuse upload connections and reduce redundant file scans and integrated-server tick work.
+- Separate the Fabric entry point and Instant P2P integration from the shared pack code for future loader support.
+
 ## 0.4.1
 
 - Removed the Architectury API dependency and returned to a standalone Fabric build.

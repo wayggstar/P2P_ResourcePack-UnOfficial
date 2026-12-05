@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "dev.p2p.resourcepack.mixin",
+  "plugin": "dev.p2p.resourcepack.InstantP2PMixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "CustomRoomScreenMixin",
+    "RoomVisibilityMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

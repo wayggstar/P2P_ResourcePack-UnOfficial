@@ -1,6 +1,7 @@
 package dev.p2p.resourcepack;
 
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -34,9 +35,9 @@ class ActivePackSharingTest {
 
         Path first = temp.resolve("first.zip");
         Path second = temp.resolve("second.zip");
-        ActivePacks.writeZip(initial, first);
-        ActivePacks.writeZip(initial, second);
-        var firstVerified = PackVerifier.verifyFile(first);
+        var firstVerified = ActivePacks.writeZip(initial, first);
+        assertEquals(firstVerified, ActivePacks.writeZip(initial, second));
+        assertEquals(firstVerified, PackVerifier.verifyFile(first));
         assertEquals(firstVerified, PackVerifier.verifyFile(second));
         try (var archive = new ZipFile(first.toFile())) {
             assertNotNull(archive.getEntry("pack.mcmeta"));
@@ -145,6 +146,11 @@ class ActivePackSharingTest {
             assertEquals(1, uploads.get());
             assertEquals(2, downloads.get());
             assertArrayEquals(original, Files.readAllBytes(zip));
+
+            writePack(zip, "changed-after-selection");
+            assertThrows(IOException.class, () -> new McPacksUploader(endpoint).uploadCached(zip, checked, receipts));
+            assertEquals(1, uploads.get());
+            assertEquals(2, downloads.get());
         } finally {
             host.stop(0);
         }

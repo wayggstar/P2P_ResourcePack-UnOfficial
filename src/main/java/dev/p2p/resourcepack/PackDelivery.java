@@ -6,8 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import kfc.udp.g8.client.moderation.AdmitGate;
-import kfc.udp.g8.client.quic.QuicBridge;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
@@ -28,6 +26,8 @@ public final class PackDelivery {
     private static Object visibilityToken;
     private static boolean privateRoom;
     private static Object hostToken;
+    private static PackSettings lastSettings;
+    private static boolean lastPrivate;
     private static List<PackSettings.Offer> applied = List.of();
     private static boolean required;
     private static boolean shareWithOwner;
@@ -52,32 +52,35 @@ public final class PackDelivery {
     // Instant P2P room settings are written on the client thread. Share a lock with packet delivery
     // so a room cannot finish becoming public while the addon is starting a required send.
     public static synchronized void updateVisibility(Object token, boolean publicRoom) {
-        if (token == null || token != QuicBridge.currentHostToken()) return;
+        if (token == null || token != ResourcePackPlatform.hostToken()) return;
         visibilityToken = token;
         privateRoom = !publicRoom;
     }
 
     private static void reconcile() {
-        Object token = QuicBridge.currentHostToken();
+        Object token = ResourcePackPlatform.hostToken();
         PackSettings settings = P2PResourcePack.SETTINGS.get();
+        boolean isPrivate = token != null && token == visibilityToken && privateRoom;
+        if (hostToken == token && lastSettings == settings && lastPrivate == isPrivate) return;
         var offers = token == null ? List.<PackSettings.Offer>of() : settings.offers();
-        boolean mustApply = PackConsent.required(token != null && token == visibilityToken && privateRoom,
-                settings.required(), false);
+        boolean mustApply = PackConsent.required(isPrivate, settings.required(), false);
         boolean applyToOwner = settings.mode() != PackSettings.Mode.ACTIVE;
-        if (hostToken == token && applied.equals(offers) && required == mustApply && shareWithOwner == applyToOwner) return;
-
-        boolean withdrawn = hostToken == token && !applied.isEmpty() && offers.isEmpty();
-        PLAYERS.forEach((handler, state) -> {
-            for (UUID id : state.packs.keySet()) handler.send(new ClientboundResourcePackPopPacket(Optional.of(id)));
-            if (withdrawn && state.choice != null) {
-                handler.player.sendSystemMessage(guestText(handler.player, "withdrawn"));
-            }
-        });
-        PLAYERS.clear();
-        hostToken = token;
-        applied = offers;
-        required = mustApply;
-        shareWithOwner = applyToOwner;
+        if (hostToken != token || !applied.equals(offers) || required != mustApply || shareWithOwner != applyToOwner) {
+            boolean withdrawn = hostToken == token && !applied.isEmpty() && offers.isEmpty();
+            PLAYERS.forEach((handler, state) -> {
+                for (UUID id : state.packs.keySet()) handler.send(new ClientboundResourcePackPopPacket(Optional.of(id)));
+                if (withdrawn && state.choice != null) {
+                    handler.player.sendSystemMessage(guestText(handler.player, "withdrawn"));
+                }
+            });
+            PLAYERS.clear();
+            hostToken = token;
+            applied = offers;
+            required = mustApply;
+            shareWithOwner = applyToOwner;
+        }
+        lastSettings = settings;
+        lastPrivate = isPrivate;
     }
 
     public static synchronized void tick(MinecraftServer server) {
@@ -87,10 +90,11 @@ public final class PackDelivery {
 
         for (var player : server.getPlayerList().getPlayers()) {
             var handler = player.connection;
+            if (PLAYERS.containsKey(handler)) continue;
             boolean owner = server.isSingleplayerOwner(player.nameAndId());
-            if (PLAYERS.containsKey(handler) || (owner && !shareWithOwner)) continue;
+            if (owner && !shareWithOwner) continue;
             // Offer packs only to guests already admitted to the room.
-            if (!owner && AdmitGate.isPending(player.getUUID())) continue;
+            if (!owner && ResourcePackPlatform.admissionPending(player.getUUID())) continue;
 
             var state = new PlayerDelivery(!owner, required && !owner);
             PLAYERS.put(handler, state);
@@ -99,6 +103,7 @@ public final class PackDelivery {
                     applied, player.clientInformation().language())));
         }
 
+        if (!required) return;
         long now = System.nanoTime();
         // Disconnect callbacks may remove entries synchronously.
         for (var handler : List.copyOf(PLAYERS.keySet())) {
@@ -123,7 +128,7 @@ public final class PackDelivery {
     public static synchronized void answer(ServerCommonPacketListenerImpl listener, ServerboundCustomClickActionPacket packet) {
         if (!(listener instanceof ServerGamePacketListenerImpl handler) || !PLAYERS.containsKey(handler)) return;
         var response = ResourcePackChoiceDialog.readChoice(packet.id(), packet.payload()).orElse(null);
-        if (response == null || AdmitGate.isPending(handler.player.getUUID())) return;
+        if (response == null || ResourcePackPlatform.admissionPending(handler.player.getUUID())) return;
         reconcile();
         var state = PLAYERS.get(handler);
         if (state == null || state.choice == null || !state.choice.choose(response.offer())) {
@@ -173,6 +178,8 @@ public final class PackDelivery {
         visibilityToken = null;
         privateRoom = false;
         hostToken = null;
+        lastSettings = null;
+        lastPrivate = false;
         applied = List.of();
         required = false;
         shareWithOwner = false;

@@ -1,8 +1,20 @@
 pluginManagement {
     repositories {
         maven { url = 'https://maven.fabricmc.net/' }
+        maven { url = 'https://maven.neoforged.net/releases' }
         mavenCentral()
         gradlePluginPortal()
     }
 }
 rootProject.name = 'P2P_ResourcePack'
+
+// The 1.21.x port uses mapped game classes and an independent Java 21 toolchain.
+if (providers.gradleProperty('legacyMinecraft').isPresent()) {
+    include 'legacy'
+}
+
+def defaultMinecraft = providers.gradleProperty('minecraftVersion').getOrElse('26.3') == '26.3'
+if (providers.gradleProperty('neoForge').isPresent()
+        || (defaultMinecraft && !providers.gradleProperty('legacyMinecraft').isPresent())) {
+    include 'neoforge'
+}

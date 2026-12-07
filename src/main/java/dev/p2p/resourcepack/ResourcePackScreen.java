@@ -187,7 +187,7 @@ public final class ResourcePackScreen extends Screen {
                 long size;
                 try { size = ActivePacks.capture(source).size(); }
                 catch (Exception e) { size = -1L; }
-                byte[] icon = iconBudget > 0 ? PackPreview.read(source.path()) : null;
+                byte[] icon = iconBudget > 0 ? PackIcon.read(source.path()) : null;
                 if (icon != null) {
                     iconBudget -= icon.length;
                     if (iconBudget < 0) icon = null;

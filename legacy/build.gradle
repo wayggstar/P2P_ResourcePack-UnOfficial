@@ -1,0 +1,49 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+}
+
+def minecraftVersion = providers.gradleProperty('legacyMinecraft').get()
+def instantP2PVersions = ['1.21'] + (1..11).collect { "1.21.${it}".toString() }
+if (!instantP2PVersions.contains(minecraftVersion)) {
+    throw new GradleException("Unsupported legacyMinecraft value: ${minecraftVersion}. Select 1.21 through 1.21.11.")
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    mappings loom.officialMojangMappings()
+    modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+sourceSets {
+    main {
+        java.srcDir rootProject.file('src/common/java')
+        resources {
+            srcDir rootProject.file('src/main/resources')
+            include 'assets/**'
+        }
+    }
+    test.java.srcDir rootProject.file('src/commonTest/java')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'p2p.legacyMinecraft', minecraftVersion
+}
+
+// Enable module packaging when the first complete 1.21.x target is available.
+tasks.named('jar') { enabled = false }
+tasks.named('remapJar') { enabled = false }

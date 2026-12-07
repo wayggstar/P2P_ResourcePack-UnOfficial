@@ -4,6 +4,7 @@ import com.google.gson.*;
 import java.io.*;
 import java.net.URI;
 import java.net.http.*;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -11,8 +12,10 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Flow;
 
 /** Official mcpacks.dev API: multipart POST /api/v1/packs, field "file". */
 public final class McPacksUploader {
@@ -127,6 +130,46 @@ public final class McPacksUploader {
         }
     }
 
+    static HttpResponse.BodySubscriber<String> uploadResponseBody() {
+        // Keep the pre-existing response limit on Java 21, where BodyHandlers.limiting is unavailable.
+        return new HttpResponse.BodySubscriber<>() {
+            private final HttpResponse.BodySubscriber<String> body =
+                    HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8);
+            private Flow.Subscription subscription;
+            private int remaining = 65_536;
+            private boolean exceeded;
+
+            @Override public CompletionStage<String> getBody() { return body.getBody(); }
+
+            @Override public void onSubscribe(Flow.Subscription next) {
+                subscription = next;
+                body.onSubscribe(next);
+            }
+
+            @Override public void onNext(List<ByteBuffer> buffers) {
+                if (exceeded) return;
+                for (ByteBuffer buffer : buffers) {
+                    if (buffer.remaining() > remaining) {
+                        exceeded = true;
+                        subscription.cancel();
+                        body.onError(new IOException("Upload response exceeds 64 KiB."));
+                        return;
+                    }
+                    remaining -= buffer.remaining();
+                }
+                body.onNext(buffers);
+            }
+
+            @Override public void onError(Throwable error) {
+                if (!exceeded) body.onError(error);
+            }
+
+            @Override public void onComplete() {
+                if (!exceeded) body.onComplete();
+            }
+        };
+    }
+
     private Result post(Path snapshot, PackVerifier.Result verified, Path receipts)
             throws IOException, InterruptedException {
         byte[] random = new byte[24];
@@ -156,8 +199,7 @@ public final class McPacksUploader {
                 .header("Accept", "application/json")
                 .header("User-Agent", "P2P_ResourcePack/0.3.0")
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary).POST(body).build();
-        var response = HTTP.send(request, HttpResponse.BodyHandlers.limiting(
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), 65536));
+        var response = HTTP.send(request, info -> uploadResponseBody());
         record.addProperty("http_status", response.statusCode());
         record.addProperty("status", "response_received");
         if (response.statusCode() != 200 && response.statusCode() != 201) {

@@ -75,7 +75,7 @@ public final class UploadScreen extends Screen {
         WORKER.submit(() -> {
             try {
                 var result = PackVerifier.verifyFile(path);
-                byte[] image = PackPreview.read(path);
+                byte[] image = PackIcon.read(path);
                 minecraft.execute(() -> {
                     if (request != generation) return;
                     busy = false;

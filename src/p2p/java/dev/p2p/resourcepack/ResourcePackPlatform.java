@@ -6,19 +6,17 @@ import java.lang.invoke.MethodType;
 import java.nio.file.Path;
 import java.util.UUID;
 
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.metadata.ModEnvironment;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.status.ServerStatus;
 
 /** Fabric hooks for the shared room and pack logic. */
 public final class ResourcePackPlatform {
-    static final String LOADER = "fabric";
+    static final String LOADER = P2PLoaderAccess.current().loader;
 
     private ResourcePackPlatform() {}
 
     static Path configDir() {
-        return FabricLoader.getInstance().getConfigDir();
+        return P2PLoaderAccess.current().configDir();
     }
 
     public static Object hostToken() {
@@ -51,14 +49,18 @@ public final class ResourcePackPlatform {
 
     private static final class RoomHooks {
         private static final String CLIENT = InstantP2PCompatibility.clientPackage().orElseThrow();
-        private static final MethodHandle HOST_TOKEN = link(".quic.QuicBridge", "currentHostToken", Object.class);
-        private static final MethodHandle HOST_ACTIVE = link(".quic.QuicBridge", "isHostActive", boolean.class);
-        private static final MethodHandle PUBLIC_ROOM = link(".KfcudpClient", "isActivePublicRoom", boolean.class);
-        private static final MethodHandle ADMISSION_PENDING = link(".moderation.AdmitGate", "isPending", boolean.class, UUID.class);
+        private static final boolean SHARED = InstantP2PCompatibility.usesSharedRoomCore();
+        private static final String QUIC = SHARED ? InstantP2PCompatibility.CORE_QUIC : CLIENT + ".quic.QuicBridge";
+        private static final String ROOM = SHARED ? InstantP2PCompatibility.CORE_ROOM : CLIENT + ".KfcudpClient";
+        private static final String ADMIT = SHARED ? InstantP2PCompatibility.CORE_ADMIT : CLIENT + ".moderation.AdmitGate";
+        private static final MethodHandle HOST_TOKEN = link(QUIC, "currentHostToken", Object.class);
+        private static final MethodHandle HOST_ACTIVE = link(QUIC, "isHostActive", boolean.class);
+        private static final MethodHandle PUBLIC_ROOM = link(ROOM, "isActivePublicRoom", boolean.class);
+        private static final MethodHandle ADMISSION_PENDING = link(ADMIT, "isPending", boolean.class, UUID.class);
 
         private static MethodHandle link(String owner, String name, Class<?> result, Class<?>... arguments) {
             try {
-                var type = Class.forName(CLIENT + owner, false, ResourcePackPlatform.class.getClassLoader());
+                var type = Class.forName(owner, false, ResourcePackPlatform.class.getClassLoader());
                 return MethodHandles.publicLookup().findStatic(type, name, MethodType.methodType(result, arguments));
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException("Could not link Instant P2P room hook: " + name, e);
@@ -71,13 +73,10 @@ public final class ResourcePackPlatform {
     }
 
     private static final class InstalledMods {
-        private static final boolean HAS_ADDITIONAL_MODS = FabricLoader.getInstance().getAllMods().stream()
-                .map(mod -> mod.getMetadata())
-                .anyMatch(metadata -> RoomStatus.countsAsAdditionalMod(metadata.getId(),
-                        metadata.getEnvironment() == ModEnvironment.CLIENT));
+        private static final boolean HAS_ADDITIONAL_MODS = P2PLoaderAccess.current().hasAdditionalMods();
     }
 
     static ServerStatus withDescription(ServerStatus status, Component description) {
-        return new ServerStatus(description, status.players(), status.version(), status.favicon(), status.enforcesSecureChat());
+        return P2PLoaderAccess.current().withDescription(status, description);
     }
 }

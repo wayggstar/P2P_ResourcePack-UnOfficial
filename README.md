@@ -1,15 +1,17 @@
 # P2P_ResourcePack
 
-Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에서 URL, ZIP 파일, 방장의 활성 리소스팩을 참가자와 공유할 수 있는 비공식 Fabric 애드온입니다.
+Instant P2P의 **방 만들기 / 방 설정 변경 → 리소스팩 설정**에서 URL, ZIP 파일, 방장의 활성 리소스팩을 참가자와 공유할 수 있는 비공식 Fabric 및 NeoForge 애드온입니다.
 
 ## 설치
 
-- Minecraft **26.1, 26.1.1, 26.1.2, 26.2, 26.3**, Java **25**
-- Fabric Loader **0.20.1 이상**, 각 Minecraft 버전에 맞는 **Fabric API**
-- Instant P2P **1.7 계열**. `1.7.3`, `1.7.4.2`, `1.7.5`처럼 앞 두 자리가 1.7인 버전을 허용합니다. 리소스팩 공유는 방 연동 호환성 검사에 통과한 경우 활성화됩니다.
-- 방장의 `mods` 폴더에서 이전 P2P ResourcePack JAR을 `P2P-ResourcePack-Fabric-26.x-0.5.1.jar`로 교체합니다. 위 Minecraft 버전에서 같은 JAR을 사용합니다.
+| 로더 | Minecraft | Instant P2P |
+| --- | --- | --- |
+| Fabric | 26.1, 26.1.1, 26.1.2, 26.2, 26.3 | 1.7.x 또는 1.8.x |
+| NeoForge | 26.3 | 공식 NeoForge 지원이 포함된 1.8.x |
 
-0.5.1은 Fabric용입니다. Architectury API 의존성을 제거했으며, NeoForge용 리소스팩 애드온 배포는 일시 중단합니다. 공식 Instant P2P NeoForge판이 나오면 호환성을 확인할 예정입니다. Instant P2P의 내부 연결부가 바뀐 버전에서는 리소스팩 공유만 비활성화하고 게임 로그에 이유를 남깁니다.
+Java **25**가 필요합니다. Fabric은 Loader **0.20.1 이상**과 각 Minecraft 버전에 맞는 Fabric API를 사용합니다. NeoForge 빌드 기준 버전은 **26.3.0.103**입니다.
+
+방장의 `mods` 폴더에 **P2P-ResourcePack-0.6.0.jar**를 넣습니다. Fabric과 NeoForge에서 같은 파일을 사용합니다. 기존에 설치한 P2P ResourcePack JAR은 교체합니다. 1.8에서는 새 방 만들기 마법사와 열린 방의 설정 화면에서 **리소스팩 설정**을 열 수 있습니다. 방 연동 검사에 통과한 버전에서 공유가 활성화됩니다.
 
 참가자는 기존 Instant P2P 연결 구성을 사용합니다. 리소스팩 확인창과 팩 전송은 Minecraft 기본 프로토콜로 처리됩니다.
 
@@ -75,17 +77,33 @@ P2P Addon은 방장이 제공하는 방 상태 응답을 읽어 리소스팩 공
 
 ## 빌드
 
-Java 25를 사용합니다. Instant P2P JAR은 개발 클라이언트 실행에 필요합니다. 테스트할 JAR을 `libs/`에 둡니다. 기본값은 Instant P2P 1.7.4.2와 Minecraft 26.3입니다.
+Java 25를 사용합니다. Instant P2P JAR은 개발 클라이언트 실행에 필요합니다. 테스트할 JAR을 `libs/`에 둡니다. 기본값은 Instant P2P 1.8과 Minecraft 26.3입니다.
 
 ```sh
 ./gradlew build
 ```
 
-배포 JAR은 `build/libs/P2P-ResourcePack-Fabric-26.x-0.5.1.jar`에 생성됩니다. `./gradlew test`로 공통 로직을 검사하고 `./gradlew runClient -PsmokeTest`로 방 설정 화면, 언어별 팩 선택, ZIP 미리보기, 적용 순서를 확인할 수 있습니다. `-PminecraftVersion=26.2`처럼 Minecraft 개발 실행 버전을 지정할 수 있습니다.
+통합 배포 JAR은 `build/distributions/P2P-ResourcePack-0.6.0.jar`에 생성됩니다. `./gradlew universalJar`로 통합 JAR만 빌드할 수 있습니다. `./gradlew test`로 공통 로직을 검사하고 `./gradlew runClient -PsmokeTest`로 방 설정 화면, 언어별 팩 선택, ZIP 미리보기, 적용 순서를 확인할 수 있습니다. `-PminecraftVersion=26.2`처럼 Minecraft 개발 실행 버전을 지정할 수 있습니다.
 
-`src/main`에는 팩 준비·검증·전송과 공통 화면을 둡니다. `src/fabric`에는 Fabric 진입점, Instant P2P 연결 코드, 로더별 Mixin 및 모드 메타데이터를 둡니다. Gradle은 두 소스 디렉터리를 함께 컴파일해 Fabric JAR 하나를 생성합니다.
+`src/common`에는 설정, ZIP 검증, 업로드, 팩 이미지 읽기, 참가자의 선택 규칙을 둡니다. `src/main`에는 26.x의 팩 감지·전송과 화면을 둡니다. `src/p2p`에는 두 로더가 공유하는 방 연동과 Mixin을 둡니다. `src/fabric`과 `neoforge/src/main`은 로더별 진입점과 메타데이터를 제공합니다. 통합 빌드는 공통 클래스 한 벌과 두 로더의 진입점을 함께 포장합니다. Architectury API는 필요하지 않습니다.
 
 기존 설정과 업로드 기록은 같은 경로에서 계속 읽습니다.
+
+### Minecraft 1.21.x 포팅 검증
+
+Java 21과 Mojang 매핑으로 공통 코드와 Minecraft 패킷 API를 별도로 검사합니다. Gradle 실행에는 기본 빌드와 같은 Java 25를 쓰고, `legacy` 모듈의 컴파일과 테스트는 Java 21로 실행합니다. 기존 배포 JAR의 지원 범위는 위 설치 항목을 따릅니다.
+
+```sh
+./gradlew -PlegacyMinecraft=1.21.1 :legacy:check
+./gradlew -PlegacyMinecraft=1.21.8 :legacy:check
+```
+
+| Minecraft | 포팅할 참가자 선택 UI |
+| --- | --- |
+| 1.21~1.21.5 | 참가자에게 별도 모드를 요구하지 않는 기본 인벤토리형 확인창을 사용합니다. |
+| 1.21.6~1.21.11 | 기본 Dialog로 팩 목록과 적용 여부를 표시할 수 있습니다. |
+
+두 구간 모두 `GuiGraphics`를 쓰는 방장 화면과 Instant P2P의 해당 버전별 방 연결을 포팅해야 합니다. 버전별로 공개방의 선택 적용, 팩 변경 후 재확인, 팩 우선순위와 기존 설정 불러오기를 검사한 뒤 배포합니다.
 
 ## mcpacks.dev 업로드
 

@@ -1,0 +1,46 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+
+version = rootProject.version
+group = rootProject.group
+base.archivesName = 'P2P-ResourcePack-NeoForge-26.3'
+
+repositories {
+    mavenCentral()
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+sourceSets.main {
+    java.srcDirs rootProject.file('src/main/java'), rootProject.file('src/common/java'), rootProject.file('src/p2p/java')
+    resources.srcDirs rootProject.file('src/main/resources'), rootProject.file('src/p2p/resources')
+}
+
+neoForge {
+    enable {
+        version = '26.3.0.103'
+        disableRecompilation = true
+    }
+    mods { p2p_resourcepack { sourceSet sourceSets.main } }
+    runs {
+        client {
+            client()
+            systemProperty 'kfcudp.signaling', 'ws://127.0.0.1:9'
+        }
+    }
+}
+
+dependencies {
+    compileOnly 'org.lwjgl:lwjgl-sdl:3.4.3'
+    compileOnly 'org.lwjgl:lwjgl-tinyfd:3.4.1'
+    runtimeOnly files(rootProject.file('libs/instant-p2p-1.8.jar')).filter { it.isFile() }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') { expand version: project.version }
+}

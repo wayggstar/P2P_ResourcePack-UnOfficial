@@ -2,7 +2,7 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.17.21'
 }
 
-version = '0.5.1'
+version = '0.6.0'
 group = 'dev.p2p'
 base.archivesName = 'P2P-ResourcePack-Fabric-26.x'
 
@@ -10,7 +10,7 @@ repositories {
     mavenCentral()
 }
 
-def instantP2PVersion = providers.gradleProperty('instantP2PVersion').orElse('1.7.4.2')
+def instantP2PVersion = providers.gradleProperty('instantP2PVersion').orElse('1.8')
 
 def testedMinecraft = providers.gradleProperty('minecraftVersion').getOrElse('26.3')
 def fabricApiVersions = [
@@ -67,9 +67,10 @@ test {
 // Opt-in development fixture; never included in the release JAR.
 sourceSets {
     main {
-        java.srcDir 'src/fabric/java'
-        resources.srcDir 'src/fabric/resources'
+        java.srcDirs 'src/common/java', 'src/p2p/java', 'src/fabric/java'
+        resources.srcDirs 'src/p2p/resources', 'src/fabric/resources'
     }
+    test.java.srcDir 'src/commonTest/java'
     smoke {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += output + sourceSets.main.runtimeClasspath
@@ -97,4 +98,25 @@ loom {
             }
         }
     }
+}
+
+if (findProject(':neoforge') != null && testedMinecraft == '26.3') {
+    evaluationDependsOn(':neoforge')
+    def neoJar = project(':neoforge').tasks.named('jar', Jar)
+    def universalJar = tasks.register('universalJar', Jar) {
+        archiveBaseName = 'P2P-ResourcePack'
+        destinationDirectory = layout.buildDirectory.dir('distributions')
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+
+        from sourceSets.main.output
+        dependsOn neoJar
+        from({ zipTree(neoJar.get().archiveFile.get().asFile) }) {
+            include 'META-INF/neoforge.mods.toml'
+            include 'dev/p2p/resourcepack/NeoForgeP2PLoaderAccess.class'
+            include 'dev/p2p/resourcepack/ResourcePackNeoForge.class'
+        }
+    }
+    tasks.named('assemble') { dependsOn universalJar }
 }

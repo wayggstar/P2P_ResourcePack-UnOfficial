@@ -187,6 +187,34 @@ public final class ScreenSmokeTest implements ClientModInitializer {
                     verifyChoiceDialog(client, "ko_kr", "방 리소스팩", "적용", "건너뛰기", "리소스팩");
                     verifyChoiceDialog(client, "en_us", "Room resource packs", "Apply", "Skip", "Resource pack");
                     verifyChoiceDialog(client, "fr_fr", "Room resource packs", "Apply", "Skip", "Resource pack");
+                    if (dev.p2p.resourcepack.InstantP2PCompatibility.usesSharedRoomCore()) {
+                        Class.forName(prefix + ".room.RoomHosting");
+                        Class.forName(prefix + ".room.HostCallbacks");
+                        Screen parent = currentScreen(client);
+                        Screen wizard = (Screen) Class.forName(prefix + ".gui.room.RoomWizardScreen")
+                                .getConstructor(Screen.class).newInstance(parent);
+                        var formField = wizard.getClass().getDeclaredField("form");
+                        formField.setAccessible(true);
+                        Object form = formField.get(wizard);
+                        var visibility = form.getClass().getField("publicRoom");
+                        client.setScreenAndShow(wizard);
+                        for (boolean publicRoom : new boolean[]{true, false}) {
+                            visibility.setBoolean(form, publicRoom);
+                            findButton(wizard, "open").onPress(null);
+                            if (!(currentScreen(client) instanceof ResourcePackScreen)) {
+                                throw new AssertionError("Wizard resource-pack settings did not open");
+                            }
+                            findButton(currentScreen(client), "mode_url").onPress(null);
+                            var required = findCheckbox(currentScreen(client), "p2p_resourcepack."
+                                    + (publicRoom ? "public_optional" : "required_short"));
+                            if (required.active == publicRoom || (publicRoom && required.selected())) {
+                                throw new AssertionError("Wizard did not preserve room visibility");
+                            }
+                            currentScreen(client).onClose();
+                            if (currentScreen(client) != wizard) throw new AssertionError("Wizard state was lost");
+                        }
+                        client.setScreenAndShow(parent);
+                    }
                     room = (Screen) Class.forName(prefix + ".gui.room.CustomRoomScreen")
                             .getConstructor(Screen.class).newInstance(currentScreen(client));
                     client.setScreenAndShow(room);

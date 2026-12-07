@@ -5,7 +5,10 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "CustomRoomScreenMixin",
-    "RoomVisibilityMixin"
+    "RoomVisibilityMixin",
+    "SharedRoomHostingMixin",
+    "SharedHostCallbacksMixin",
+    "RoomWizardMixin"
   ],
   "injectors": {
     "defaultRequire": 1

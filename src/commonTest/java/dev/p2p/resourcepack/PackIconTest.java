@@ -13,7 +13,7 @@ import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-final class PackPreviewTest {
+final class PackIconTest {
     private static final byte[] ICON = Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGNQmvmfJMQwqmFUw/DVAAAdrLoQejY1KwAAAABJRU5ErkJggg==");
 
@@ -22,17 +22,17 @@ final class PackPreviewTest {
     @Test
     void readsTheRootIconFromFoldersAndZips() throws IOException {
         Files.write(directory.resolve("pack.png"), ICON);
-        assertArrayEquals(ICON, PackPreview.read(directory));
-        assertArrayEquals(ICON, PackPreview.read(writeZip("pack.png", ICON)));
-        assertNull(PackPreview.read(writeZip("nested/pack.png", ICON)));
+        assertArrayEquals(ICON, PackIcon.read(directory));
+        assertArrayEquals(ICON, PackIcon.read(writeZip("pack.png", ICON)));
+        assertNull(PackIcon.read(writeZip("nested/pack.png", ICON)));
     }
 
     @Test
     void ignoresMissingAndOversizedIcons() throws IOException {
-        assertNull(PackPreview.read(directory));
+        assertNull(PackIcon.read(directory));
         byte[] oversized = ICON.clone();
         ByteBuffer.wrap(oversized).putInt(16, 513);
-        assertNull(PackPreview.read(writeZip("pack.png", oversized)));
+        assertNull(PackIcon.read(writeZip("pack.png", oversized)));
     }
 
     private Path writeZip(String entry, byte[] icon) throws IOException {

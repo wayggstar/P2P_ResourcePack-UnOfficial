@@ -1,5 +1,17 @@
 # 변경 이력
 
+## 0.6.0
+
+- Publish one JAR for Fabric and NeoForge.
+- Select the active loader's adapter at startup and keep both loaders' metadata in the same artifact.
+
+## 0.5.2
+
+- Support Instant P2P 1.8.x on Fabric and official Instant P2P 1.8.x on NeoForge for Minecraft 26.3.
+- Add pack settings to the Instant P2P 1.8 room creation wizard and keep them available when editing an open room.
+- Use the new host and guest-admission hooks while preserving optional-only pack delivery in public rooms.
+- Restore the NeoForge build with shared integration code and native loader entrypoints.
+
 ## 0.5.1
 
 - Use one Fabric JAR on Minecraft 26.1, 26.1.1, 26.1.2, 26.2, and 26.3.

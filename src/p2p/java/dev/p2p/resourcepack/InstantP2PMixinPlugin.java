@@ -9,7 +9,11 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 public final class InstantP2PMixinPlugin implements IMixinConfigPlugin {
     @Override public boolean shouldApplyMixin(String target, String mixin) {
-        return InstantP2PCompatibility.clientPackage().map(prefix -> target.startsWith(prefix + ".")).orElse(false);
+        return InstantP2PCompatibility.clientPackage().filter(prefix -> target.startsWith(prefix + "."))
+                .map(prefix -> {
+                    if (mixin.endsWith(".RoomVisibilityMixin")) return !InstantP2PCompatibility.usesSharedRoomCore();
+                    return mixin.endsWith(".CustomRoomScreenMixin") || InstantP2PCompatibility.usesSharedRoomCore();
+                }).orElse(false);
     }
 
     @Override public void onLoad(String mixinPackage) {}

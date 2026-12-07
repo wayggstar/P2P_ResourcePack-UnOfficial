@@ -10,7 +10,7 @@ import net.minecraft.network.protocol.status.ServerStatus;
 public final class RoomStatus {
     private static final String PREFIX = "p2p_addon.status.v1.";
     private static final Set<String> INFRASTRUCTURE = Set.of("minecraft", "java", "fabricloader", "fabric-api",
-            "mixinextras", "architectury", "instant-p2p", "p2p_resourcepack", "p2p_addon");
+            "mixinextras", "architectury", "neoforge", "instant-p2p", "instant_p2p", "p2p_resourcepack", "p2p_addon");
 
     private RoomStatus() {}
 

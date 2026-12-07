@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Pseudo
 @Mixin(targets = {
         "kfc.udp.g6.client.gui.room.CustomRoomScreen", "kfc.udp.g7.client.gui.room.CustomRoomScreen",
-        "kfc.udp.g8.client.gui.room.CustomRoomScreen", "kfc.udp.client.gui.room.CustomRoomScreen"
+        "kfc.udp.g8.client.gui.room.CustomRoomScreen", "kfc.udp.n10.client.gui.room.CustomRoomScreen", "kfc.udp.client.gui.room.CustomRoomScreen"
 }, remap = false)
 public abstract class CustomRoomScreenMixin extends Screen {
     @Shadow private EditBox titleField;
